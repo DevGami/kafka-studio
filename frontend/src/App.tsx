@@ -1,15 +1,14 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Zap, Database, Server, Send, Play, Square, Trash2,
-  RefreshCw, Activity, ChevronDown, X, Plus, Minus,
+  RefreshCw, Activity, X, Plus, Minus,
   LayoutGrid, Filter, Hash, Key,
 } from 'lucide-react';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const SOCKET_URL = 'http://localhost:3000';
-const API_URL    = 'http://localhost:3000/api';
+const API_URL = '/api'; // same origin: Vite proxies it in development
 const MAX_MESSAGES = 200;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -95,8 +94,9 @@ const TEMPLATES = [
 
 // ─── Main App ─────────────────────────────────────────────────────────────────
 export default function App() {
-  const [socket, setSocket] = useState<Socket | null>(null);
-  const [isConnected, setIsConnected] = useState(false);
+  const [socketUp, setSocketUp] = useState(false);
+  const [kafkaUp, setKafkaUp] = useState(false);
+  const isConnected = socketUp && kafkaUp;
 
   const [topics, setTopics] = useState<Topic[]>([]);
   const [consumers, setConsumers] = useState<ConsumerMeta[]>([]);
@@ -143,11 +143,10 @@ export default function App() {
 
   // ─ Socket & initial data ─
   useEffect(() => {
-    const sock = io(SOCKET_URL);
-    setSocket(sock);
+    const sock = io();
 
-    sock.on('connect',    () => { setIsConnected(true); });
-    sock.on('disconnect', () => setIsConnected(false));
+    sock.on('connect',    () => { setSocketUp(true); });
+    sock.on('disconnect', () => setSocketUp(false));
 
     sock.on('topic-update', (data: Topic[]) => setTopics(data));
     sock.on('consumer-update', (data: ConsumerMeta[]) => setConsumers(data));
@@ -158,18 +157,23 @@ export default function App() {
         return next.length > MAX_MESSAGES ? next.slice(next.length - MAX_MESSAGES) : next;
       });
       setRecentPartitions(p => ({ ...p, [msg.topic]: msg.partition }));
+      setConsumers(prev => prev.map(c => (c.groupId === msg.groupId ? { ...c, messageCount: c.messageCount + 1 } : c)));
     });
 
+    sock.on('consumer-crash', ({ groupId }: { groupId: string }) =>
+      toast('error', `Consumer group "${groupId}" stopped after an error`));
+
     return () => { sock.disconnect(); };
-  }, []);
+  }, [toast]);
 
   // ─ Fetch stats periodically ─
   const fetchStats = useCallback(async () => {
     try {
       const r = await fetch(`${API_URL}/stats`);
       const d = await r.json();
+      setKafkaUp(Boolean(d.success));
       if (d.success) setStats(d);
-    } catch (_) {}
+    } catch { setKafkaUp(false); }
   }, []);
 
   useEffect(() => {
@@ -185,10 +189,10 @@ export default function App() {
 
   // ─ Sync prod/cons topic selectors ─
   useEffect(() => {
-    if (topics.length > 0) {
-      if (!prodTopic) setProdTopic(topics[0].name);
-      if (!consTopic) setConsTopic(topics[0].name);
-    }
+    // Also replaces a selected topic that has since been deleted.
+    const keep = (current: string) => (topics.some(t => t.name === current) ? current : topics[0]?.name ?? '');
+    setProdTopic(keep);
+    setConsTopic(keep);
   }, [topics]);
 
   // ─ Create topic ─
@@ -219,7 +223,7 @@ export default function App() {
     try {
       const r = await fetch(`${API_URL}/topics/${encodeURIComponent(name)}`, { method: 'DELETE' });
       const d = await r.json();
-      d.success ? toast('success', d.message) : toast('error', d.error || d.message);
+      toast(d.success ? 'success' : 'error', d.success ? d.message : d.error);
     } catch { toast('error', 'Cannot connect to backend'); }
   };
 
@@ -278,12 +282,13 @@ export default function App() {
         body: JSON.stringify({ groupId }),
       });
       const d = await r.json();
-      d.success ? toast('info', d.message) : toast('error', d.error || d.message);
+      toast(d.success ? 'info' : 'error', d.success ? d.message : d.error);
     } catch { toast('error', 'Cannot connect to backend'); }
   };
 
   // ─ Reset all ─
   const handleReset = async () => {
+    if (!window.confirm('Stop all consumers and delete every topic on this broker?')) return;
     try {
       const r = await fetch(`${API_URL}/reset`, { method: 'POST' });
       const d = await r.json();
@@ -293,7 +298,9 @@ export default function App() {
         setRecentPartitions({});
         setProdTopic('');
         setConsTopic('');
-        toast('info', 'System reset — all topics and consumers cleared');
+        toast('info', 'System reset: all topics and consumers cleared');
+      } else {
+        toast('error', d.error);
       }
     } catch { toast('error', 'Cannot connect to backend'); }
   };
@@ -386,12 +393,12 @@ export default function App() {
                     <LayoutGrid className="w-3 h-3 inline mr-1" />Partitions
                   </span>
                   <div className="flex items-center ml-auto border-l border-slate-800">
-                    <button type="button" onClick={() => setNewPartitions(Math.max(1, newPartitions - 1))}
+                    <button type="button" aria-label="Fewer partitions" onClick={() => setNewPartitions(Math.max(1, newPartitions - 1))}
                       className="px-2 py-2 text-slate-500 hover:text-white hover:bg-slate-800 cursor-pointer transition-colors">
                       <Minus className="w-3 h-3" />
                     </button>
                     <span className="w-6 text-center text-sm font-bold text-slate-200">{newPartitions}</span>
-                    <button type="button" onClick={() => setNewPartitions(Math.min(12, newPartitions + 1))}
+                    <button type="button" aria-label="More partitions" onClick={() => setNewPartitions(Math.min(12, newPartitions + 1))}
                       className="px-2 py-2 text-slate-500 hover:text-white hover:bg-slate-800 border-l border-slate-800 cursor-pointer transition-colors">
                       <Plus className="w-3 h-3" />
                     </button>
@@ -420,7 +427,8 @@ export default function App() {
                         <span className="text-[10px] text-slate-600">{topic.partitions.length} partition{topic.partitions.length !== 1 ? 's' : ''}</span>
                       </div>
                       <button onClick={() => handleDeleteTopic(topic.name)}
-                        className="opacity-0 group-hover:opacity-100 text-slate-700 hover:text-red-400 cursor-pointer transition-all p-1 shrink-0">
+                        aria-label={`Delete topic ${topic.name}`}
+                        className="opacity-60 hover:opacity-100 focus-visible:opacity-100 text-slate-500 hover:text-red-400 cursor-pointer transition-all p-1 shrink-0">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -446,12 +454,13 @@ export default function App() {
             <form onSubmit={handleStartConsumer} className="flex-shrink-0 space-y-2 mb-3">
               <input
                 className="input-base"
+                aria-label="Consumer group ID"
                 placeholder="Group ID (e.g. analytics-service)"
                 value={consGroup}
                 onChange={e => setConsGroup(e.target.value)}
               />
               <div className="flex gap-2">
-                <select className="input-base flex-1" value={consTopic} onChange={e => setConsTopic(e.target.value)}>
+                <select aria-label="Topic to consume" className="input-base flex-1" value={consTopic} onChange={e => setConsTopic(e.target.value)}>
                   <option value="" disabled>Select topic...</option>
                   {topics.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
                 </select>
@@ -502,7 +511,7 @@ export default function App() {
             {/* Target topic */}
             <div className="flex-shrink-0 space-y-1.5">
               <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider">Target Topic</label>
-              <select className="input-base" value={prodTopic} onChange={e => setProdTopic(e.target.value)}>
+              <select aria-label="Target topic" className="input-base" value={prodTopic} onChange={e => setProdTopic(e.target.value)}>
                 <option value="" disabled>Select a topic...</option>
                 {topics.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
               </select>

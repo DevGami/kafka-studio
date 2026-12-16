@@ -1,49 +1,42 @@
-const { kafka, Partitioners } = require("./client");
+const { kafka, Partitioners, sharedClient } = require('./client');
+const { HttpError } = require('../errors');
+const { listTopics } = require('./admin');
 
-let producer = null;
+// DefaultPartitioner hashes keys the same way as the Java client (murmur2).
+const producer = sharedClient(() =>
+  kafka.producer({ createPartitioner: Partitioners.DefaultPartitioner, allowAutoTopicCreation: false })
+);
+
 let totalMessagesSent = 0;
 
-async function getProducer() {
-  if (!producer) {
-    producer = kafka.producer({ createPartitioner: Partitioners.LegacyPartitioner });
-    await producer.connect();
-    console.log("Kafka Producer connected");
-  }
-  return producer;
-}
-
-async function sendMessage(topic, partition, key, messageData) {
-  const prod = await getProducer();
-
-  // Avoid double-serialization: if the frontend sends a string (JSON text or plain text), use it directly.
-  const value = typeof messageData === 'string' ? messageData : JSON.stringify(messageData);
-  const msgKey = key && key.trim() !== '' ? key : null;
-
-  const msgObj = { key: msgKey, value };
-  if (partition !== undefined && partition !== null && partition >= 0) {
-    msgObj.partition = Number(partition);
+async function sendMessage({ topic, partition, key, value }) {
+  const known = (await listTopics()).find((t) => t.name === topic);
+  if (!known) throw new HttpError(404, `Topic "${topic}" does not exist.`);
+  if (partition !== null && partition >= known.partitions.length) {
+    throw new HttpError(400, `Topic "${topic}" only has partitions 0 to ${known.partitions.length - 1}.`);
   }
 
-  const result = await prod.send({
-    topic,
-    messages: [msgObj],
-  });
-
-  totalMessagesSent++;
-
-  // result is an array of RecordMetadata objects
-  const meta = result[0];
-  return {
-    success: true,
-    message: "Message sent successfully",
-    partition: meta.partition,
-    offset: meta.baseOffset,
-    topic: meta.topicName,
+  const send = async () => {
+    const client = await producer.get();
+    return client.send({
+      topic,
+      acks: -1, // wait for all in-sync replicas
+      messages: [{ key, value, ...(partition !== null && { partition }) }],
+    });
   };
+
+  let result;
+  try {
+    [result] = await send();
+  } catch (error) {
+    // A KafkaJS producer remembers every topic it has used. Once one of them is deleted,
+    // it fails for new topics too, so start over with a fresh producer.
+    if ((error.cause || error).type !== 'UNKNOWN_TOPIC_OR_PARTITION') throw error;
+    await producer.close();
+    [result] = await send();
+  }
+  totalMessagesSent += 1;
+  return { topic: result.topicName, partition: result.partition, offset: result.baseOffset };
 }
 
-function getStats() {
-  return { totalMessagesSent };
-}
-
-module.exports = { sendMessage, getProducer, getStats };
+module.exports = { sendMessage, getMessageCount: () => totalMessagesSent, closeProducer: producer.close };
