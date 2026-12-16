@@ -1,98 +1,137 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+/* Enough room to fix the desk to the bottom, with the diagram scrolling above it. */
+@custom-variant desk {
+  @media (min-width: 1240px) and (min-height: 700px) { @slot; }
+}
+
+@theme {
+  --font-sans: Barlow, "Segoe UI", system-ui, sans-serif;
+  --font-sign: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+
+  /* Painted steel, black and white, with signal red for action and lag. */
+  --color-board: #f5f7f7;
+  --color-steel-100: #e6eaeb;
+  --color-steel-200: #cfd6d8;
+  --color-steel-300: #aab4b7;
+  --color-steel-600: #4c585c;
+  --color-ink: #14181a;
+  --color-signal: #c8102e;
+  --color-signal-dark: #a00b23;
+  --color-clear: #1f6b45;
+}
+
+/* Wagon colours, one per message key. White lettering passes AA on all of them.
+   Not in @theme, because Tailwind drops theme variables it sees no class for. */
+:root {
+  --color-wagon-1: #1f5c99;
+  --color-wagon-2: #1f6b45;
+  --color-wagon-3: #8f5600;
+  --color-wagon-4: #6d2f4e;
+  --color-wagon-5: #0f6a70;
+  --color-wagon-6: #6f3f22;
+  --color-wagon-7: #56601a;
+  --color-wagon-8: #39465f;
+}
 
 @layer base {
-  html, body, #root {
-    height: 100%;
-    overflow: hidden;
+  body { @apply bg-steel-200 font-sans text-base text-ink antialiased; }
+  button:not(:disabled), select { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+  header :focus-visible { outline-color: var(--color-board); }
+}
+
+@layer components {
+  /* ── Page ── */
+  .shell { @apply min-h-dvh pb-32 sm:pb-18 desk:grid desk:h-dvh desk:grid-rows-[auto_auto_minmax(0,1fr)_auto] desk:pb-0; }
+  .diagram { @apply bg-board desk:grid desk:min-h-0 desk:grid-cols-[minmax(0,1fr)]; }
+  .diagram-with-waybill { @apply desk:grid-cols-[minmax(0,1fr)_360px]; }
+  .diagram-board { @apply min-w-0 desk:overflow-y-auto; }
+  .desk { @apply grid desk:grid-rows-[minmax(0,1fr)] border-t-4 border-ink md:max-lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[200px_minmax(0,5fr)_minmax(0,7fr)] desk:h-[240px]; }
+  .desk-section { @apply flex min-w-0 flex-col gap-2 border-steel-300 px-4 py-2 max-lg:border-b max-lg:py-5 sm:px-6 lg:border-r lg:px-5 lg:last:border-r-0 md:max-lg:last:col-span-2; }
+  .desk-title { @apply font-sign text-xl leading-tight font-bold; }
+
+  /* ── Controls ── */
+  .field { @apply min-h-11 border border-steel-600 bg-white px-2.5; border-radius: 3px; }
+  .field::placeholder { color: #667074; }
+  .field-label { @apply block text-sm leading-5 font-medium text-steel-600; }
+  .btn, .btn-dispatch {
+    @apply min-h-11 px-4 font-sign text-lg leading-tight font-semibold whitespace-nowrap;
+    border-radius: 3px;
   }
-  body {
-    @apply antialiased;
-    font-family: 'Inter', system-ui, sans-serif;
-    background-color: #080b12;
-    color: #e2e8f0;
+  .btn { @apply border border-ink bg-board hover:bg-white active:bg-steel-100; }
+  .btn-dispatch { @apply bg-signal text-white hover:bg-signal-dark; }
+  .btn:disabled, .btn-dispatch:disabled { @apply cursor-not-allowed border border-steel-300 bg-steel-100 text-steel-600; }
+  .btn-text { @apply min-h-11 px-3 font-medium underline decoration-steel-300 decoration-2 underline-offset-4 hover:decoration-ink; }
+  .btn-text:disabled { @apply cursor-not-allowed text-steel-600 no-underline; }
+  .btn-header { @apply min-h-11 border border-steel-300 px-4 font-sign text-lg font-semibold whitespace-nowrap hover:bg-board hover:text-ink; border-radius: 3px; }
+  .btn-offset { @apply min-h-11 min-w-11 border border-ink px-2 font-sign text-lg font-semibold aria-pressed:bg-ink aria-pressed:text-white; border-radius: 3px; }
+  .stepper-value { @apply grid flex-1 place-items-center bg-ink font-sign text-2xl font-bold text-board tabular-nums; }
+  .template { @apply min-h-11 px-2 text-[15px] whitespace-nowrap hover:bg-steel-100 aria-pressed:bg-ink aria-pressed:text-board desk:min-h-8; border-radius: 3px 3px 0 0; }
+  .offline-notice code, .payload, .payload-input { font-family: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace; font-size: 14px; line-height: 1.45; }
+  .payload { @apply overflow-x-auto bg-steel-100 p-3 break-words whitespace-pre-wrap; }
+  .payload-input { @apply min-h-0 w-full flex-1 resize-none py-2; }
+  .dispatch-actions {
+    @apply fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t-4 border-ink bg-steel-200 p-2.5 max-sm:grid max-sm:grid-cols-2 desk:static desk:border-0 desk:p-0;
   }
+  .dispatch-actions > .btn { @apply px-3; }
+  .dispatch-actions > .btn-dispatch { @apply max-sm:col-span-2; }
+
+  /* ── Track diagram ── */
+  .nameboard { @apply max-w-full truncate border-[3px] border-ink bg-white px-3 font-sign text-[26px] leading-8 font-bold; border-radius: 4px; }
+  .track-plate { @apply grid size-9 shrink-0 place-items-center bg-ink font-sign text-2xl font-bold text-board; border-radius: 3px; }
+  .track-scroller { @apply overflow-x-auto overflow-y-hidden; scrollbar-width: thin; scrollbar-color: var(--color-steel-300) transparent; }
+  .rails {
+    @apply absolute inset-x-0 top-[66px] h-[9px];
+    background:
+      linear-gradient(var(--color-ink), var(--color-ink)) 0 0 / 100% 3px no-repeat,
+      repeating-linear-gradient(90deg, var(--color-steel-300) 0 9px, transparent 9px 18px) 0 3px / 100% 6px no-repeat;
+  }
+  .wagon { @apply relative flex h-[66px] w-24 flex-col items-center gap-px pt-[13px]; }
+  .wagon:hover { transform: translateY(-2px); }
+  .wagon[aria-pressed="true"]::after { content: ""; @apply absolute inset-x-1.5 -bottom-0.5 h-1.5 bg-signal; }
+  .wagon:focus-visible { outline-offset: -3px; outline-color: var(--color-signal); }
+  .wagon-faded { opacity: 0.35; }
+  .wagon-arriving { animation: roll-in 650ms cubic-bezier(0.15, 0.7, 0.3, 1) backwards; }
+  @keyframes roll-in { from { transform: translateX(520px); } }
+
+  .next-slot { @apply absolute top-[14px] flex h-[37px] w-[84px] items-center justify-center gap-1 border-2 border-dashed border-steel-300 text-sm text-steel-600 tabular-nums; }
+  .tunnel {
+    @apply absolute top-1.5 flex h-[60px] flex-col items-center justify-end bg-steel-600 pb-2 text-center text-sm leading-[17px] text-board;
+    border-radius: 30px 30px 0 0;
+    border: 4px solid var(--color-steel-300);
+    border-bottom: 0;
+  }
+
+  .lane { @apply relative h-6; }
+  .lane::before { content: ""; @apply absolute inset-x-0 top-[11px] h-0.5 bg-steel-200; }
+  .lane-read { @apply absolute top-[9px] h-1.5 bg-ink; }
+  .lane-unread {
+    @apply absolute top-1.5 h-3;
+    background: repeating-linear-gradient(-45deg, var(--color-signal) 0 8px, #fff 8px 16px);
+  }
+  .lane-marker { @apply absolute top-0 left-0; fill: var(--color-ink); stroke: var(--color-board); stroke-width: 1.5; transition: transform 350ms ease-out; }
+  .lane-stopped .lane-read { @apply bg-steel-300; }
+  .lane-stopped .lane-marker { fill: var(--color-board); stroke: var(--color-ink); stroke-width: 2; }
+
+  /* ── Signals and levers ── */
+  .semaphore-arm { transform-origin: 35px 22px; transition: transform 400ms ease-out; }
+  .lever-frame { @apply flex min-h-0 gap-2 overflow-x-auto; scrollbar-width: thin; }
+  .lever { @apply shrink-0; }
+  .lever:disabled { opacity: 0.5; }
+  .lever-arm { transform-origin: 34px 96px; transition: transform 250ms ease-in-out; }
+
+  /* ── Notices ── */
+  .waybill {
+    @apply fixed inset-x-0 bottom-0 z-30 flex max-h-[75dvh] flex-col gap-4 overflow-y-auto border-t-4 border-ink bg-white p-5 desk:static desk:max-h-none desk:border-t-0 desk:border-l desk:border-steel-300;
+  }
+  .offline-notice { @apply pb-2; background: repeating-linear-gradient(-45deg, var(--color-signal) 0 14px, #fff 14px 28px); }
+  .toast { @apply pointer-events-auto flex min-h-12 items-center justify-between gap-3 border border-l-8 border-ink bg-white px-4; border-radius: 3px; animation: toast-in 180ms ease-out; }
+  @keyframes toast-in { from { transform: translateY(-12px); opacity: 0; } }
+  .confirm { @apply m-auto w-[min(440px,calc(100vw-32px))] border-t-8 border-signal bg-white p-6 text-ink; border-radius: 4px; }
+  .confirm::backdrop { background: rgb(20 24 26 / 0.55); }
 }
 
-/* ── Custom Scrollbar ── */
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: #334155; }
-
-/* ── Number input — hide arrows ── */
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-input[type="number"] { -moz-appearance: textfield; }
-
-/* ── Partition rail ── */
-.partition-block {
-  position: relative;
-  overflow: hidden;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
-.partition-block::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, rgba(255,255,255,0.05) 0%, transparent 100%);
-}
-
-/* ── Toast animations ── */
-@keyframes slideInRight {
-  from { transform: translateX(100%); opacity: 0; }
-  to   { transform: translateX(0);    opacity: 1; }
-}
-@keyframes fadeOut {
-  from { opacity: 1; }
-  to   { opacity: 0; transform: translateY(-8px); }
-}
-.toast-enter { animation: slideInRight 0.25s ease-out; }
-.toast-exit  { animation: fadeOut 0.3s ease-in forwards; }
-
-/* ── Code font ── */
-.font-code { font-family: 'JetBrains Mono', 'Fira Code', monospace; }
-
-/* ── Glow effects ── */
-.glow-orange { box-shadow: 0 0 20px rgba(249, 115, 22, 0.15); }
-.glow-blue   { box-shadow: 0 0 20px rgba(59, 130, 246, 0.15); }
-.glow-green  { box-shadow: 0 0 20px rgba(16, 185, 129, 0.15); }
-
-/* ── Panel base ── */
-.panel {
-  background: #0d1117;
-  border: 1px solid #1a2235;
-  border-radius: 12px;
-}
-
-/* ── Animated gradient border on focus ── */
-.input-base {
-  @apply w-full bg-transparent border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200;
-  @apply focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30;
-  @apply transition-all duration-150 placeholder:text-slate-700;
-  background: #080b12;
-}
-
-/* ── Select styling ── */
-select.input-base {
-  -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  padding-right: 28px;
-}
-
-/* ── Btn variants ── */
-.btn { @apply flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed; }
-.btn-primary { @apply bg-blue-600 hover:bg-blue-500 text-white; }
-.btn-success { @apply bg-emerald-600 hover:bg-emerald-500 text-white; }
-.btn-danger  { @apply bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 hover:border-red-500/40; }
-.btn-ghost   { @apply bg-slate-800/50 hover:bg-slate-700/50 text-slate-300 border border-slate-700/50; }
-
-/* ── Tag badges ── */
-.tag { @apply inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider; }
-.tag-green  { @apply bg-emerald-500/10 text-emerald-400 border border-emerald-500/20; }
-.tag-blue   { @apply bg-blue-500/10 text-blue-400 border border-blue-500/20; }
-.tag-purple { @apply bg-purple-500/10 text-purple-400 border border-purple-500/20; }
-.tag-amber  { @apply bg-amber-500/10 text-amber-400 border border-amber-500/20; }
-.tag-orange { @apply bg-orange-500/10 text-orange-400 border border-orange-500/20; }
-.tag-slate  { @apply bg-slate-700/50 text-slate-400 border border-slate-700; }
