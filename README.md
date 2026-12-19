@@ -50,8 +50,8 @@ a tunnel, and the lag counts up to the highest offset it has seen.
 You need Docker and Node.js 22.12+.
 
 ```bash
-git clone https://github.com/DevGami/projects.git
-cd projects/03-backend-systems/kafka-studio
+git clone https://github.com/DevGami/kafka-studio.git
+cd kafka-studio
 
 docker compose up -d --wait                          # Kafka on port 9094
 
